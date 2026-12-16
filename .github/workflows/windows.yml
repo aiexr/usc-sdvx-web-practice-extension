@@ -33,7 +33,9 @@ jobs:
           curl.exe -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-2.30.4/SDL2-devel-2.30.4-VC.zip -o sdk.zip
           if ((Get-FileHash sdk.zip).Hash -ne '8DCB7FB74E7B228537E38FAA8D1D16D767C08188A5E696D2CD2255775A0A9D8F') { throw 'Wrong SDL SDK' }
           Expand-Archive sdk.zip -DestinationPath sdk
-          gcc -Wall -Werror -O2 -shared -Isdk/SDL2-2.30.4/include native/practice_start.c game/SDL2.dll -o native/PracticeStart.dll
+          $headers = (Get-Item sdk/SDL2-2.30.4/include/SDL_events.h -ErrorAction Stop).DirectoryName
+          gcc --version
+          gcc -Wall -Werror -O2 -shared -I "$headers" native/practice_start.c game/SDL2.dll -o native/PracticeStart.dll
       - name: Exercise the stock game menu and verify two restarts
         env:
           GALLIUM_DRIVER: llvmpipe
