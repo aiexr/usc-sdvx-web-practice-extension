@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "USC Practice Loop",
   "description": "Pick measures on sdvx.dev and practice a chart from your local USC library.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwjG+TCEfWiLFAqUDofKJRY590i5mRyc6b3FjkggUQ2tGG7rN9qTJjJ0Wdbgr323EaaUOcuAV72Fjt85LJjWqoHhgWwdyWq1NO50r1yby73I+dFIdRNvRg68F2thiKvp6J5qZU/F/b4kz6APe+eL/QtQpaRX0FBXp28vATdf1838Mfp6kGPm2cURwSp+mTBixPpWnbWL4o8m+Id5uOLA7ppUOU5poAZKyXSocFn7Z5l3fpA3zGjVIwjXiQOrQgGdxy+5/IJ2bPavipq1Yys0PY7nxdzr6mZ1d04X5/vMdM8DQmNR9zIxFQMcRu5Iw9S1F5mWprwdzTwSFbjYy3ayjdwIDAQAB",
   "permissions": [
     "activeTab",

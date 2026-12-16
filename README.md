@@ -35,8 +35,10 @@ When you see **Chrome and Edge are connected**, click **OK**. The helper saves t
 1. On [sdvx.dev](https://sdvx.dev/song/1824), open a song you have installed, select the matching difficulty and wait for the chart preview.
 2. Click **USC Practice Loop** in the toolbar. Click the label or lane for measure **03**, then **04**. Check that **Start** is **3** and **End** is **4**.
 3. Optionally check **Focus USC after launch** to bring the game forward when the loop is ready. This Windows setting starts off and is saved in this browser. If Windows keeps another app in front, press **Alt+Tab** to switch to USC.
-4. Click **Play in USC** and let the helper navigate the game menus. Keyboard bindings and controllers that emulate a keyboard start automatically. If USC uses native controller input for buttons, press **Start** on the controller when prompted.
-5. Confirm that USC plays both measures and returns to measure 3 after measure 4. Keep the browser open during practice. Close the practice game window before starting a different loop.
+4. Click **Play in USC** and let the helper navigate the game menus. The helper activates **Start practice** for both keyboard and controller bindings. Wait for the launch confirmation before playing.
+5. Confirm that USC plays both measures and returns to measure 3 after measure 4. Keep the browser open during practice. To change loops, choose another range and click **Play in USC** again. The helper closes its previous practice window before starting the next one. A separately launched copy of USC stays open.
+
+To reopen practice setup while playing, hold **FX-L + FX-R** and tap **Start**. The two FX buttons alone are available for notes. In setup, USC can preview the chart automatically. Select **Start practice** to resume playing and scoring your own hits.
 
 Both endpoints are included. Click the same measure twice to repeat a single bar, or type numbers into **Start** and **End**. Drag to pan, use the viewer controls to zoom and press **Escape** to close the picker.
 
@@ -45,12 +47,14 @@ Both endpoints are included. Click the same measure twice to repeat a single bar
 - The toolbar grants access to the active tab. The extension reads the rendered measure labels and the selected song, difficulty, artist and level. Site changes can affect detection. Check the bounds and use manual entry if needed.
 - The browser sends metadata, two measure numbers and the focus setting to the [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) or [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging) native messaging host. Only local setup chooses the executable and library paths. Registration is per user for extension ID `mjmbiagmmmocnfhcilcmeecpibejldgb`.
 - The helper computes the range from the local KSH offset, tempo events, meter and row counts. It launches USC with a temporary game directory containing a copy of the selected chart, adjacent media, Default skin, fonts, audio and relevant input and speed settings. The helper uses a temporary song index and practice settings. Your original scores and library database stay separate. The game can still write its normal log beside its executable.
+- For native controller buttons, the helper places a small plugin in the temporary game directory. It uses USC’s LightPlugin interface and the game's SDL2 library to press and release your mapped Start button once. USC continues to read your controller directly. The helper waits for gameplay with both setup and autoplay off before confirming launch.
 - Temporary skin callbacks report the song selection, displayed range and practice state. The helper posts a small fixed set of menu keys only to its own USC window. It checks both bounds and loop flags before starting. On normal game exit, the helper removes the temporary directory. Allow free space for the local copies.
 
 ## Troubleshooting
 
 - **Could not find chart in USC.** Check that the selected songs folder contains the extracted `.ksh` file and its audio. Check the title, artist, difficulty and integer level against the website. Matching normalizes case, spacing and Unicode width. Ambiguous matches are rejected unless a unique difficulty filename resolves them.
 - **USC helper unavailable. Run the local installer.** Run `USC-Practice.exe` again from the extracted folder under the same Windows account as the browser. Check that the extension ID on the browser's extensions page is `mjmbiagmmmocnfhcilcmeecpibejldgb`.
+- **Controller not responding.** Connect the device before launch. In your regular USC window, open **Settings → Input**, verify **Controller to use**, **Button input mode** and the **Start** binding, then exit USC to save. Select **Keyboard** for devices that send keystrokes.
 - **The loop starts in the wrong place.** Check the two measure numbers and try typing them manually. The web chart and local KSH must use the same bar numbering. Alternate skins, viewer modifiers and per-chart database offsets are not carried into practice.
 
 ## Update, move or uninstall
@@ -63,7 +67,7 @@ Both endpoints are included. Click the same measure twice to repeat a single bar
 
 ## Development
 
-For source-based Windows setup with Python 3.9+, run `py -3 native/install.py --usc "D:\USC\usc-game.exe" --songs "D:\USC\songs"` and load the repository's extension folder. The packaged Windows download uses an executable host and is recommended for end users.
+For controller support from source, first build `native/PracticeStart.dll` with the MinGW command and SDL2 headers in the [Windows workflow](.github/workflows/windows.yml). For source-based Windows setup with Python 3.9+, run `py -3 native/install.py --usc "D:\USC\usc-game.exe" --songs "D:\USC\songs"` and load the repository's extension folder. The packaged Windows download uses an executable host and is recommended for end users.
 
 On macOS, use the separate [patched USC build](usc/practice.patch) with direct loop arguments. The [pinned upstream revision](https://github.com/Drewol/unnamed-sdvx-clone/tree/6c3a33f9c66460f13934df034dca7ae3f9a130f9) and its [license](usc/LICENSE.md) apply to that build.
 

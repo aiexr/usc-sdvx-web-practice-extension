@@ -27,6 +27,13 @@ jobs:
           7z x mesa.7z -omesa -y
           Copy-Item mesa/x64/*.dll game
           Get-ChildItem game/*.dll -Name
+      - name: Build the temporary controller plugin against USC's SDL2
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-2.30.4/SDL2-devel-2.30.4-VC.zip -o sdk.zip
+          if ((Get-FileHash sdk.zip).Hash -ne '8DCB7FB74E7B228537E38FAA8D1D16D767C08188A5E696D2CD2255775A0A9D8F') { throw 'Wrong SDL SDK' }
+          Expand-Archive sdk.zip -DestinationPath sdk
+          gcc -Wall -Werror -O2 -shared -Isdk/SDL2-2.30.4/include native/practice_start.c game/SDL2.dll -o native/PracticeStart.dll
       - name: Exercise the stock game menu and verify two restarts
         env:
           GALLIUM_DRIVER: llvmpipe
@@ -35,9 +42,10 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install pyinstaller==6.16.0
-          python -m PyInstaller --clean --onefile --name USC-Practice --paths native --hidden-import stock native/install.py
+          python -m PyInstaller --clean --onefile --name USC-Practice --paths native --hidden-import stock --add-data "native/PracticeStart.dll:." native/install.py
           Copy-Item -Recurse extension dist/extension
           Copy-Item README.md dist/
+          Copy-Item sdk/SDL2-2.30.4/COPYING.txt dist/SDL2-LICENSE.txt
           Copy-Item "$env:pythonLocation/LICENSE.txt" dist/PYTHON-LICENSE.txt
           if (Test-Path "$env:pythonLocation/tcl/tcl8.6/license.terms") { Copy-Item "$env:pythonLocation/tcl/tcl8.6/license.terms" dist/TCL-LICENSE.txt }
           if (Test-Path "$env:pythonLocation/tcl/tk8.6/license.terms") { Copy-Item "$env:pythonLocation/tcl/tk8.6/license.terms" dist/TK-LICENSE.txt }

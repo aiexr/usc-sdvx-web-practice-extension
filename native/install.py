@@ -54,6 +54,9 @@ def install(usc, songs, browsers):
         shutil.copyfile(SOURCE / "host.py", script)
         if mode == "stock":
             shutil.copyfile(SOURCE / "stock.py", folder / "stock.py")
+            plugin = SOURCE / "PracticeStart.dll"
+            if plugin.is_file():
+                shutil.copyfile(plugin, folder / plugin.name)
     if FROZEN:
         launcher = Path(sys.executable)
     elif os.name == "nt":

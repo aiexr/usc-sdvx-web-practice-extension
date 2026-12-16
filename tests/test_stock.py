@@ -45,7 +45,9 @@ class StockTests(unittest.TestCase):
         (runtime / "profiles/Test.cfg").write_text("ButtonInputDevice = Controller\nKey_BT0 = 19\n")
         self.chart.with_name("other.ksh").write_text("other")
         session = self.root / "session"
-        staged, keyboard = stock.prepare(runtime, session, self.chart)
+        (runtime / "PracticeStart.dll").touch()
+        with patch.object(stock, "__file__", str(runtime / "stock.py")):
+            staged, keyboard = stock.prepare(runtime, session, self.chart)
         self.assertFalse(keyboard)
         self.assertEqual(list(session.rglob("*.ksh")), [staged])
         self.assertTrue((staged.parent / "silence.wav").exists())
@@ -77,11 +79,13 @@ class StockTests(unittest.TestCase):
     @patch.object(stock, "focus_game")
     def test_gamepad_keeps_start_binding(self, focus, event, key, save):
         event.side_effect = ["song", "menu 2600 4600 true 1 Set", "menu 2600 4600 true 8 Exit",
-                             "menu 2600 4600 true 7 Start practice"]
+                             "menu 2600 4600 true 7 Start practice", "playing"]
+        (self.root / "practice.button").write_text("7")
         game = Mock()
         result = stock.navigate(game, self.root, self.chart, 2600, 4600, False)
         focus.assert_not_called()
-        self.assertIn("manual", result)
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual((self.root / "practice.start").read_text(), "7")
         self.assertNotIn(call(game, "start"), key.call_args_list)
 
     @patch.object(stock, "save_range")
@@ -94,11 +98,13 @@ class StockTests(unittest.TestCase):
                 event.side_effect = ["song", "menu 2600 4600 true 1 Set", "menu 2600 4600 true 8 Exit",
                                      "menu 2600 4600 true 7 Start practice", "playing"]
                 game = Mock()
+                if not keyboard:
+                    (self.root / "practice.button").write_text("7")
                 focus.return_value = granted
                 result = stock.navigate(game, self.root, self.chart, 2600, 4600, keyboard, focus=True)
                 focus.assert_called_once_with(game)
                 self.assertEqual(result["focused"], granted)
-                self.assertIn("ok" if keyboard else "manual", result)
+                self.assertTrue(result["ok"])
                 self.assertEqual(call(game, "start") in key.call_args_list, keyboard)
                 focus.reset_mock()
 

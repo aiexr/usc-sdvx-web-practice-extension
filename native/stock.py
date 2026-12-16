@@ -1,4 +1,5 @@
 """Run the installed USC with a one-chart library and its built-in practice menu."""
+from contextlib import contextmanager
 import ctypes
 import os
 from pathlib import Path
@@ -89,10 +90,21 @@ render = function(dt, visible)
 end
 """,
     "gameplay.lua": """
-local start, finish = practice_start, practice_end_run
-practice_start = function(...)
-    report("playing")
-    return start(...)
+local draw, finish = render, practice_end_run
+local playing, startHeld = false, false
+render = function(dt)
+    draw(dt)
+    local active = gameplay.practice_setup == false and gameplay.autoplay == false
+    local start = game.GetButton(game.BUTTON_STA)
+    if active and not playing then
+        report("playing")
+    elseif playing and not active then
+        report("setup")
+    elseif active and start and not startHeld and
+            game.GetButton(game.BUTTON_FXL) and game.GetButton(game.BUTTON_FXR) then
+        io.open("practice.menu", "w"):close()
+    end
+    playing, startHeld = active, start
 end
 practice_end_run = function(count, ...)
     if count <= 2 then report("loop " .. count) end
@@ -113,14 +125,31 @@ def preferences(runtime):
                     settings[key.strip()] = value.strip()
     load(runtime / "Main.cfg")
     profile = settings.get("CurrentProfileName", "Main").strip('"')
-    if profile != "Main" and re.fullmatch(r"[\w -]+", profile):
+    if profile != "Main" and profile and not re.search(r'[\\/:*?"<>|]', profile):
         load(runtime / "profiles" / (profile + ".cfg"))
     keep = ("HiSpeed", "ModSpeed", "SpeedMod", "GlobalOffset", "InputOffset", "LaserOffset",
             "PracticeLeadInTime", "MasterVolume", "FXVolume", "SlamVolume", "InvertLaserInput",
             "ButtonInputDevice", "LaserInputDevice", "ScreenWidth", "ScreenHeight", "VSync", "FPSTarget")
     cfg = {k:v for k,v in settings.items() if k in keep or k.startswith(("Key_", "Controller_", "Mouse_"))}
-    cfg.update(ConfigVersion="2", CheckForUpdates="False", Key_BTSAlt="30")
+    cfg.update(ConfigVersion="2", CheckForUpdates="False", Key_BTSAlt="30",
+               Key_BackAlt="41", PracticeSetupNavEnabled="False", ExitPlayMethod="Press")
     return cfg
+
+
+def prepare_controller(session, cfg):
+    plugin = Path(__file__).with_name("PracticeStart.dll")
+    if not plugin.is_file():
+        raise PracticeError("Install the Windows package with controller support.")
+    try:
+        button = int(cfg.get("Controller_BTS", "0"))
+    except ValueError:
+        button = -1
+    if not 0 <= button <= 255:
+        raise PracticeError("Bind Start in USC Settings > Input and save your settings.")
+    (session / "LightPlugins").mkdir()
+    shutil.copyfile(plugin, session / "LightPlugins" / plugin.name)
+    cfg.update(UseLightPlugins="True", LightPlugin='"PracticeStart"')
+    (session / "practice.button").write_text(str(button), encoding="ascii")
 
 
 def prepare(runtime, session, chart):
@@ -131,6 +160,9 @@ def prepare(runtime, session, chart):
             script.write(REPORT + code)
     (session / "profiles").mkdir()
     cfg = preferences(runtime)
+    keyboard = cfg.get("ButtonInputDevice", "Keyboard") == "Keyboard"
+    if not keyboard:
+        prepare_controller(session, cfg)
     (session / "Main.cfg").write_text("".join(f"{k} = {v}\n" for k,v in cfg.items()), encoding="utf8")
     folder = session / "songs" / "selected"
     folder.mkdir(parents=True)
@@ -141,7 +173,7 @@ def prepare(runtime, session, chart):
         if (path.is_file() and path.resolve().parent == chart.parent and
                 path.suffix.lower() in {".ogg", ".wav", ".mp3", ".flac", ".opus", ".png", ".jpg", ".jpeg", ".bmp"}):
             shutil.copyfile(path, folder / path.name)
-    return staged, cfg.get("ButtonInputDevice", "Keyboard").lower() == "keyboard"
+    return staged, keyboard
 
 
 def save_range(session, staged, begin, end):
@@ -199,7 +231,7 @@ def send_key(game, name):
     user, hwnd = game_window(game)
     user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
     vk, scan = {"refresh": (0x74, 0x3f), "practice": (0xc0, 0x29),
-                "up": (0x26, 0x148), "start": (0x31, 0x02)}[name]
+                "back": (0x1b, 0x01), "up": (0x26, 0x148), "start": (0x31, 0x02)}[name]
     for event, flags in ((0x100, 0), (0x101, 0xc0000000)):
         if not user.PostMessageW(hwnd, event, vk, flags | (scan << 16) | 1):
             raise PracticeError("USC rejected menu input. Run USC and the browser as the same user.")
@@ -237,6 +269,8 @@ def wait_event(game, session, prefix, timeout=12):
             raise PracticeError("USC closed before practice started.")
         if events.exists():
             lines = events.read_text(encoding="utf8").splitlines()
+            if lines and lines[-1].startswith("controller-error "):
+                raise PracticeError(lines[-1].removeprefix("controller-error "))
             if lines and lines[-1].startswith(prefix):
                 return lines[-1]
         time.sleep(0.05)
@@ -257,11 +291,54 @@ def navigate(game, session, staged, begin, end, keyboard, *, focus=False):
     send_key(game, "up")
     wait_event(game, session, prefix + "7 Start practice", 3)
     result = {"focused": focus_game(game)} if focus else {}
-    if not keyboard:
-        return {**result, "manual": "Press Start on your controller to begin the selected loop."}
-    send_key(game, "start")
+    if keyboard:
+        send_key(game, "start")
+    else:
+        # The plugin reads the button number only after the menu was verified.
+        (session / "practice.button").rename(session / "practice.start")
     wait_event(game, session, "playing")
     return {**result, "ok": True}
+
+
+@contextmanager
+def practice_slot():
+    """The current helper owns its child. Another helper can only ask it to close."""
+    import msvcrt
+    folder = Path.home() / ".usc-practice"
+    stop = folder / "replace.request"
+    with (folder / "practice.lock").open("a+b") as lock:
+        lock.seek(0)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError as exc:
+                if time.monotonic() >= deadline:
+                    raise PracticeError("Close your previous practice window and try again.") from exc
+                stop.touch()
+                time.sleep(0.1)
+        stop.unlink(missing_ok=True)
+        yield stop  # Closing the file releases the lock, including on a failed launch.
+
+
+def serve_game(game, session, stop):
+    menu = session / "practice.menu"
+    while game.poll() is None:
+        if stop.exists():
+            from ctypes import wintypes as w
+            user, hwnd = game_window(game)
+            user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+            user.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE for this child only
+            try:
+                game.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass  # The owner cleans up its child in run().
+            return
+        if menu.exists():
+            menu.unlink()
+            send_key(game, "back")
+        time.sleep(0.05)
 
 
 def run(executable, chart, first, last, respond, *, focus=False):
@@ -272,14 +349,15 @@ def run(executable, chart, first, last, respond, *, focus=False):
         if getattr(sys, "frozen", False):
             # Keep the packaged Python runtime's DLL directory out of USC's search path.
             ctypes.WinDLL("kernel32").SetDllDirectoryW(None)
-        game = subprocess.Popen([str(executable), "-notitle", "-gamedir=" + str(session)],
-                                cwd=session, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            result = navigate(game, session, staged, begin, end, keyboard, focus=focus)
-            respond(result)
-            game.wait()
-        finally:
-            if game.poll() is None:
-                game.terminate()
-                game.wait(timeout=5)
+        with practice_slot() as stop:
+            game = subprocess.Popen([str(executable), "-notitle", "-gamedir=" + str(session)],
+                                    cwd=session, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                result = navigate(game, session, staged, begin, end, keyboard, focus=focus)
+                respond(result)
+                serve_game(game, session, stop)
+            finally:
+                if game.poll() is None:
+                    game.terminate()
+                    game.wait(timeout=5)
