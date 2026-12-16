@@ -1,0 +1,33 @@
+name: Windows practice
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Python and chart selection
+        run: |
+          python -m unittest discover -s tests
+          node --test tests/measures.test.cjs
+      - name: Prepare official USC and software OpenGL for the disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fsSL --retry 3 https://github.com/Drewol/unnamed-sdvx-clone/releases/download/v0.6.0/usc-game-v0.6.0-windows.zip -o usc.zip
+          if ((Get-FileHash usc.zip).Hash -ne '416e15ba60a6b09df400a146b3485f72223bb685344f98b51707de6c6fcb8f0c') { throw 'Wrong USC archive' }
+          Expand-Archive usc.zip -DestinationPath game
+          curl.exe -fsSL --retry 3 https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z -o mesa.7z
+          if ((Get-FileHash mesa.7z).Hash -ne '64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1') { throw 'Wrong Mesa archive' }
+          7z x mesa.7z -omesa -y
+          Copy-Item mesa/x64/*.dll game
+          Get-ChildItem game/*.dll -Name
+      - name: Exercise the stock game menu and verify two restarts
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: python tests/windows_smoke.py game/usc-game.exe
