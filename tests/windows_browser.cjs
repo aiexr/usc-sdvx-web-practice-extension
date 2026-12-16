@@ -1,0 +1,74 @@
+// Run only on the disposable Windows CI runner after per-user registration.
+const {chromium} = require("playwright");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const assert = require("node:assert/strict");
+const {execFileSync} = require("node:child_process");
+const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
+
+(async () => {
+  assert.equal(process.env.GITHUB_ACTIONS,"true");
+  assert.equal(process.platform,"win32");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),"browser-test-"));
+  const ext = path.join(tmp,"extension");
+  fs.cpSync("dist/extension",ext,{recursive:true});
+  // The test invokes the action callback instead of clicking the toolbar.
+  const manifest = require(path.join(ext,"manifest.json"));
+  manifest.host_permissions = ["https://sdvx.dev/*"];
+  fs.writeFileSync(path.join(ext,"manifest.json"), JSON.stringify(manifest));
+  const context = await chromium.launchPersistentContext(path.join(tmp,"profile"),{
+    channel:"chromium", headless:true,
+    args:["--disable-extensions-except="+ext,"--load-extension="+ext]
+  });
+  try {
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const page = context.pages()[0];
+    await page.route("https://sdvx.dev/**", route => route.fulfill({contentType:"text/html",
+      body:'<h1>Star☆Beat</h1><span>PandaBoY feat.ななひら</span>'+
+        '<button class="ring-1"><span class="uppercase">MXM</span><span>18.1</span></button><div><img draggable="false"></div>'}));
+    await page.goto("https://sdvx.dev/song/1824");
+    await page.evaluate(async () => {
+      const c=document.createElement("canvas");
+      c.width=556; c.height=520;
+      const ctx=c.getContext("2d");
+      ctx.fillStyle="#000"; ctx.fillRect(0,0,556,520);
+      ctx.fillStyle="#fff";
+      for(const x of [45,298]) for(const y of [510,390,270,150]) ctx.fillRect(x,y-5,16,12);
+      const img=document.querySelector("img");
+      img.src=URL.createObjectURL(await new Promise(r=>c.toBlob(r)));
+      await img.decode();
+    });
+    await worker.evaluate(async () => activate((await chrome.tabs.query({active:true}))[0]));
+    const panel=page.locator('section[aria-label="USC practice loop"]');
+    const status=panel.locator("[role=status]");
+    await page.locator('img').click({position:{x:53,y:270}});
+    await page.locator('img').click({position:{x:53,y:150}});
+    assert.deepEqual(await panel.locator("input").evaluateAll(inputs=>inputs.map(i=>i.value)),["3","4"]);
+    async function play() {
+      await panel.locator("#play").click();
+      await status.filter({hasNotText:/Looking in|Preparing the practice/}).waitFor({timeout:50000});
+      console.log(await status.innerText());
+      return status.innerText();
+    }
+    assert.equal(await play(),"Could not find chart in USC.");
+    execFileSync("python",["tests/fixture.py","My Songs/Star"]);
+    assert.match(await play(),/USC launched for measures 3–4/);
+    const files=()=>fs.readdirSync(os.tmpdir()).filter(d=>d.startsWith("usc-practice-"))
+      .map(d=>path.join(os.tmpdir(),d,"practice.events")).filter(p=>fs.existsSync(p));
+    const [events]=files();
+    assert.ok(events,"Practice session should survive the browser reply");
+    for(let i=0;i<80 && !fs.readFileSync(events,"utf8").includes("loop 2");i++) await pause(500);
+    const trace=fs.readFileSync(events,"utf8");
+    console.log(trace);
+    assert.match(trace,/menu 2600 4600 true 7 Start practice/);
+    assert.match(trace,/loop 2/);
+    const exit=execFileSync("pwsh",["-NoProfile","-Command",
+      "$exe=(Resolve-Path game/usc-game.exe).Path; Get-Process usc-game | Where-Object Path -eq $exe | ForEach-Object { $_.CloseMainWindow() }"]);
+    console.log("Close test game:",exit.toString());
+    for(let i=0;i<40 && fs.existsSync(events);i++) await pause(250);
+    assert.equal(fs.existsSync(events),false,"Session must be removed after USC exits");
+  } finally {
+    await context.close();
+  }
+})().catch(error=>{console.error(error);process.exitCode=1});

@@ -31,3 +31,31 @@ jobs:
         env:
           GALLIUM_DRIVER: llvmpipe
         run: python tests/windows_smoke.py game/usc-game.exe
+      - name: Package the Windows x64 helper and extension
+        shell: pwsh
+        run: |
+          python -m pip install pyinstaller==6.16.0
+          python -m PyInstaller --clean --onefile --name USC-Practice --paths native --hidden-import stock native/install.py
+          Copy-Item -Recurse extension dist/extension
+          Copy-Item README.md dist/
+          Copy-Item "$env:pythonLocation/LICENSE.txt" dist/PYTHON-LICENSE.txt
+          New-Item -ItemType Directory "My Songs"
+          ./dist/USC-Practice.exe --usc game/usc-game.exe --songs 'My Songs'
+          if ($LASTEXITCODE) { throw 'Registration failed' }
+          foreach ($vendor in 'Google\Chrome','Microsoft\Edge') {
+            $entry = Get-Item "HKCU:\Software\$vendor\NativeMessagingHosts\dev.sdvx.usc_practice"
+            $registered = Get-Content -Raw $entry.GetValue('') | ConvertFrom-Json
+            if ($registered.path -ne (Resolve-Path dist/USC-Practice.exe).Path) { throw 'Unexpected helper' }
+          }
+      - name: Exercise the packaged helper through Chromium
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install chromium
+          node tests/windows_browser.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: USC-Practice-Windows-x64
+          path: dist/
+          if-no-files-found: error

@@ -165,11 +165,14 @@
     const request = {action:"play", ...info, start:start.valueAsNumber, end:end.valueAsNumber};
     busy = play.disabled = true;
     show("Looking in your USC library…");
+    const progress = setTimeout(() => show("Preparing the practice loop in USC…"), 2000);
     const response = await chrome.runtime.sendMessage(request).catch(() => null);
+    clearTimeout(progress);
     busy = false;
     update();
     if (current() && info.song === request.song && info.difficulty === request.difficulty) {
-      if (response?.ok) show("USC launched for measures " + request.start + "–" + request.end + ".");
+      if (response?.manual) show(response.manual);
+      else if (response?.ok) show("USC launched for measures " + request.start + "–" + request.end + ".");
       else show(response?.error || "Reload this page and try again.", true);
     }
   };

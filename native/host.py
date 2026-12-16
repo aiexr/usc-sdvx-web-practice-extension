@@ -86,7 +86,7 @@ def supports_practice(executable):
         return data.find(b"-practice-measures=") >= 0
 
 
-def play(msg, config):
+def play(msg, config, respond=None):
     if not valid(msg):
         return {"error": "Invalid practice request."}
     root = Path(config["songs"]).resolve()
@@ -104,6 +104,17 @@ def play(msg, config):
     if msg["end"] > count:
         return {"error": "The installed chart does not contain that measure range."}
     executable = Path(config["usc"]).resolve()
+    if config.get("mode") == "stock" and os.name == "nt" and respond is not None:
+        # Source installs run under python -I. Only import the installed sibling.
+        if not getattr(sys, "frozen", False):
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import stock
+        try:
+            return stock.run(executable, path, msg["start"], msg["end"], respond)
+        except stock.PracticeError as error:
+            return {"error": str(error)}
+        except stock.sqlite3.Error:
+            return {"error": "USC could not load the temporary practice database."}
     if not supports_practice(executable):
         return {"error": "Select the practice-enabled USC build in the installer."}
     settings = {"creationflags": subprocess.DETACHED_PROCESS} if os.name == "nt" else {"start_new_session": True}
@@ -114,6 +125,21 @@ def play(msg, config):
 
 
 def main():
+    if os.name == "nt":
+        import msvcrt
+        for stream in (sys.stdin, sys.stdout):
+            msvcrt.setmode(stream.fileno(), os.O_BINARY)
+
+    sent = False
+
+    def respond(result):
+        nonlocal sent
+        if not sent:
+            data = json.dumps(result).encode()
+            sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
+            sys.stdout.buffer.flush()
+            sent = True
+
     try:
         length, = struct.unpack("=I", sys.stdin.buffer.read(4))
         if not 0 < length <= 16384:
@@ -122,13 +148,13 @@ def main():
         if len(data) != length:
             raise ValueError
         msg = json.loads(data)
-        config = json.loads(Path(__file__).with_name("config.json").read_text(encoding="utf8"))
-        result = play(msg, config)
+        folder = Path.home() / ".usc-practice" if getattr(sys, "frozen", False) else Path(__file__).parent
+        config = json.loads((folder / "config.json").read_text(encoding="utf8"))
+        result = play(msg, config, respond)
     except (ValueError, KeyError, OSError, struct.error, TypeError):
         result = {"error": "USC helper failed. Check the local installation."}
-    data = json.dumps(result).encode()
-    sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
-    sys.stdout.buffer.flush()
+    if result is not None:
+        respond(result)
 
 
 if __name__ == "__main__":

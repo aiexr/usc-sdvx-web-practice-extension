@@ -8,14 +8,18 @@ from pathlib import Path
 import shlex
 import shutil
 import sys
-from host import supports_practice
+from host import supports_practice, main as serve
 
 NAME = "dev.sdvx.usc_practice"
-SOURCE = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)
+SOURCE = Path(sys.executable if FROZEN else __file__).resolve().parent
+
+
+ROOT = SOURCE if FROZEN else SOURCE.parent
 
 
 def extension_id():
-    manifest = json.loads((SOURCE.parent / "extension/manifest.json").read_text())
+    manifest = json.loads((ROOT / "extension/manifest.json").read_text())
     digest = hashlib.sha256(base64.b64decode(manifest["key"])).hexdigest()
     return "".join(chr(97 + int(n, 16)) for n in digest[:32])
 
@@ -31,15 +35,28 @@ def manifest_path(browser):
 
 
 def install(usc, songs, browsers):
-    if not supports_practice(usc) or not songs.is_dir():
-        raise SystemExit("Specify the patched usc-game executable and an existing songs directory.")
+    usc, songs = usc.resolve(), songs.resolve()
+    if not usc.is_file() or not songs.is_dir():
+        raise SystemExit("Choose the USC executable and an existing songs folder.")
+    mode = "direct" if supports_practice(usc) else "stock"
+    if mode == "stock":
+        if os.name != "nt":
+            raise SystemExit("On this platform, choose the practice-enabled USC build.")
+        if usc.name.lower() != "usc-game.exe" or not all((usc.parent / name).exists() for name in
+                ["SDL2.dll", "fonts", "audio", "skins/Default/scripts/gameplay.lua"]):
+            raise SystemExit("Select usc-game.exe inside the extracted Windows USC installation.")
     folder = Path.home() / ".usc-practice"
     folder.mkdir(mode=0o700, exist_ok=True)
-    config = {"usc": str(usc.resolve()), "songs": str(songs.resolve())}
+    config = {"usc": str(usc), "songs": str(songs), "mode": mode}
     (folder / "config.json").write_text(json.dumps(config), encoding="utf8")
     script = folder / "host.py"
-    shutil.copyfile(SOURCE / "host.py", script)
-    if os.name == "nt":
+    if not FROZEN:
+        shutil.copyfile(SOURCE / "host.py", script)
+        if mode == "stock":
+            shutil.copyfile(SOURCE / "stock.py", folder / "stock.py")
+    if FROZEN:
+        launcher = Path(sys.executable)
+    elif os.name == "nt":
         launcher = folder / "launch.cmd"
         launcher.write_text('@echo off\n"' + sys.executable + '" -I "%~dp0host.py"\n')
     else:
@@ -59,13 +76,46 @@ def install(usc, songs, browsers):
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as registry:
                 winreg.SetValueEx(registry, "", 0, winreg.REG_SZ, str(path))
         print(browser, path)
-    print("Load unpacked:", SOURCE.parent / "extension", "\nExtension ID:", extension_id())
+    print("Load unpacked:", ROOT / "extension", "\nExtension ID:", extension_id())
 
 
-if __name__ == "__main__":
+def windows_setup():
+    import tkinter as tk
+    from tkinter import filedialog, messagebox
+    root = tk.Tk()
+    root.withdraw()
+    game = filedialog.askopenfilename(title="Choose your installed usc-game.exe",
+                                      filetypes=[("USC", "usc-game.exe")])
+    if not game:
+        return
+    songs = filedialog.askdirectory(title="Choose the folder containing your KSH songs",
+                                     initialdir=str(Path(game).parent / "songs"))
+    if not songs:
+        return
+    try:
+        install(Path(game), Path(songs), ["chrome", "edge"])
+    except (OSError, SystemExit) as error:
+        messagebox.showerror("USC Practice Loop", str(error))
+        return
+    messagebox.showinfo("USC Practice Loop",
+        "Chrome and Edge are connected. Keep this folder in place.\n\n"
+        "Enable Developer mode and choose Load unpacked in your browser's Extensions page. "
+        "Select this folder\n\n" + str(ROOT / "extension"))
+
+
+def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--usc", required=True, type=Path)
     parser.add_argument("--songs", required=True, type=Path)
     parser.add_argument("--browser", choices=["chrome", "edge", "chromium"], action="append")
     args = parser.parse_args()
     install(args.usc.expanduser(), args.songs.expanduser(), args.browser or ["chrome", "edge"])
+
+
+if __name__ == "__main__":
+    if FROZEN and len(sys.argv) == 1:
+        windows_setup()
+    elif FROZEN and sys.argv[1].startswith("chrome-extension://"):
+        serve()
+    else:
+        cli()

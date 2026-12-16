@@ -16,7 +16,18 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
   const id = songPage.exec(sender.url)?.[1];
   if (!id || sender.frameId !== 0 || sender.id !== chrome.runtime.id ||
       request?.action !== "play" || request.song !== id) return;
-  chrome.runtime.sendNativeMessage("dev.sdvx.usc_practice", request)
-    .then(reply, () => reply({error: "USC helper unavailable. Run the local installer."}));
+  // Keep the native session alive while USC owns the temporary chart files.
+  const port = chrome.runtime.connectNative("dev.sdvx.usc_practice");
+  let answered = false;
+  port.onMessage.addListener(result => {
+    answered = true;
+    reply(result);
+  });
+  port.onDisconnect.addListener(() => {
+    const error = chrome.runtime.lastError;
+    if (!answered) reply({error: error ? "USC helper unavailable. Run the local installer." :
+      "USC helper closed before confirming practice."});
+  });
+  port.postMessage(request);
   return true;
 });
