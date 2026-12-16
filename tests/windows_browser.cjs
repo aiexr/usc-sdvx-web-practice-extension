@@ -24,10 +24,14 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
   try {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
     const page = context.pages()[0];
-    await page.route("https://sdvx.dev/**", route => route.fulfill({contentType:"text/html",
+    await page.route("https://sdvx.dev/**", route => route.fulfill({contentType:"text/html; charset=utf-8",
       body:'<h1>Star☆Beat</h1><span>PandaBoY feat.ななひら</span>'+
         '<button class="ring-1"><span class="uppercase">MXM</span><span>18.1</span></button><div><img draggable="false"></div>'}));
     await page.goto("https://sdvx.dev/song/1824");
+    assert.equal(await page.locator("h1").textContent(),"Star☆Beat");
+    assert.equal(await page.locator("h1 + span").textContent(),"PandaBoY feat.ななひら");
+    const config=JSON.parse(fs.readFileSync(path.join(os.homedir(),".usc-practice/config.json"),"utf8"));
+    assert.equal(config.songs.toLowerCase(),path.resolve("My Songs").toLowerCase());
     await page.evaluate(async () => {
       const c=document.createElement("canvas");
       c.width=556; c.height=520;
@@ -53,6 +57,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
     }
     assert.equal(await play(),"Could not find chart in USC.");
     execFileSync("python",["tests/fixture.py","My Songs/Star"]);
+    assert.ok(fs.existsSync(path.join(config.songs,"Star","test.ksh")));
     assert.match(await play(),/USC launched for measures 3–4/);
     const files=()=>fs.readdirSync(os.tmpdir()).filter(d=>d.startsWith("usc-practice-"))
       .map(d=>path.join(os.tmpdir(),d,"practice.events")).filter(p=>fs.existsSync(p));

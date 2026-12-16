@@ -40,7 +40,7 @@ def boundaries(raw, first, last):
                     num, den = map(int, row[5:].split(b"/"))
                 elif row[4:5] == b"|" and row[7:8] == b"|":
                     ticks = 960 * num // den // count
-                    if not (0 < bpm < 100000 and num > 0 and den > 0 and ticks > 0):
+                    if not (0 < bpm and num > 0 and den > 0 and ticks > 0):
                         raise ValueError
                     ms += ticks * 250 / bpm
         if not (-2**31 < begin < int(ms + 0.5) < 2**31):
@@ -112,7 +112,7 @@ def preferences(runtime):
                 if sep:
                     settings[key.strip()] = value.strip()
     load(runtime / "Main.cfg")
-    profile = settings.get("CurrentProfileName", "Main")
+    profile = settings.get("CurrentProfileName", "Main").strip('"')
     if profile != "Main" and re.fullmatch(r"[\w -]+", profile):
         load(runtime / "profiles" / (profile + ".cfg"))
     keep = ("HiSpeed", "ModSpeed", "SpeedMod", "GlobalOffset", "InputOffset", "LaserOffset",

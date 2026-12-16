@@ -39,6 +39,8 @@ jobs:
           Copy-Item -Recurse extension dist/extension
           Copy-Item README.md dist/
           Copy-Item "$env:pythonLocation/LICENSE.txt" dist/PYTHON-LICENSE.txt
+          if (Test-Path "$env:pythonLocation/tcl/tcl8.6/license.terms") { Copy-Item "$env:pythonLocation/tcl/tcl8.6/license.terms" dist/TCL-LICENSE.txt }
+          if (Test-Path "$env:pythonLocation/tcl/tk8.6/license.terms") { Copy-Item "$env:pythonLocation/tcl/tk8.6/license.terms" dist/TK-LICENSE.txt }
           New-Item -ItemType Directory "My Songs"
           ./dist/USC-Practice.exe --usc game/usc-game.exe --songs 'My Songs'
           if ($LASTEXITCODE) { throw 'Registration failed' }
@@ -52,7 +54,7 @@ jobs:
           GALLIUM_DRIVER: llvmpipe
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
-          npx playwright install chromium
+          npx playwright install chromium --no-shell
           node tests/windows_browser.cjs
       - uses: actions/upload-artifact@v4
         with:
