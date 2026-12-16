@@ -1,0 +1,152 @@
+diff --git a/Beatmap/include/Beatmap/Beatmap.hpp b/Beatmap/include/Beatmap/Beatmap.hpp
+index 7df79b3..c171106 100644
+--- a/Beatmap/include/Beatmap/Beatmap.hpp
++++ b/Beatmap/include/Beatmap/Beatmap.hpp
+@@ -101,6 +101,7 @@ public:
+ 	/// Measure -> Time
+ 	[[nodiscard]]
+ 	MapTime GetMapTimeFromMeasureInd(int measure) const;
++	const Vector<MapTime>& GetKshBoundaries() const { return m_kshBoundaries; }
+ 	/// Time -> Measure
+ 	[[nodiscard]]
+ 	int GetMeasureIndFromMapTime(MapTime time) const;
+@@ -183,6 +184,7 @@ private:
+ 
+ 	Objects m_objectStates;
+ 	TimingPoints m_timingPoints;
++	Vector<MapTime> m_kshBoundaries;
+ 
+ 	EffectTimeline m_effects;
+ 
+diff --git a/Beatmap/src/BeatmapFromKSH.cpp b/Beatmap/src/BeatmapFromKSH.cpp
+index 0748ae9..e9ec4ff 100755
+--- a/Beatmap/src/BeatmapFromKSH.cpp
++++ b/Beatmap/src/BeatmapFromKSH.cpp
+@@ -648,6 +648,9 @@ bool Beatmap::m_ProcessKShootMap(BinaryStream &input, bool metadataOnly)
+ 		bool useFxSample[2] = {false, false};
+ 		uint8 fxSampleIndex[2] = {0, 0};
+ 		MapTime mapTime = TickToMapTime(currentTick);
++		// Use the same tick conversion as the notes, even across mid-bar tempo changes.
++		if (&tick == &block.ticks.front())
++			m_kshBoundaries.Add(mapTime);
+ 		bool lastTick = &block == &kshootMap.blocks.back() &&
+ 						&tick == &block.ticks.back();
+ 
+@@ -1369,6 +1372,8 @@ bool Beatmap::m_ProcessKShootMap(BinaryStream &input, bool metadataOnly)
+ 		currentTick += static_cast<uint32>((tickResolution * 4 * currTimingPoint->numerator / currTimingPoint->denominator) / block.ticks.size());
+ 	}
+ 
++	m_kshBoundaries.Add(TickToMapTime(currentTick));
++
+ 	// Apply stops
+ 	for (const auto& stop : stops)
+ 	{
+diff --git a/Beatmap/src/KShootMap.cpp b/Beatmap/src/KShootMap.cpp
+index 7774247..083ca00 100644
+--- a/Beatmap/src/KShootMap.cpp
++++ b/Beatmap/src/KShootMap.cpp
+@@ -182,11 +182,12 @@ bool KShootMap::Init(BinaryStream& input, bool metadataOnly)
+ 
+ 	uint32_t lineNumber = 0;
+ 	String line;
+-	static const String lineEnding = "\r\n";
++	static const String lineEnding = "\n";
+ 
+ 	// Parse header (encoding-agnostic)
+ 	while(TextStream::ReadLine(input, line, lineEnding))
+ 	{
++		if (!line.empty() && line.back() == '\r') line.pop_back();
+ 		line.Trim();
+ 		lineNumber++;
+ 		if(line == c_sep)
+@@ -235,6 +236,7 @@ bool KShootMap::Init(BinaryStream& input, bool metadataOnly)
+ 	KShootTime time = KShootTime(0, 0);
+ 	while(TextStream::ReadLine(input, line, lineEnding))
+ 	{
++		if (!line.empty() && line.back() == '\r') line.pop_back();
+ 		if(line.empty())
+ 		{
+ 			continue;
+diff --git a/Main/src/Game.cpp b/Main/src/Game.cpp
+index 159c5c8..2386254 100755
+--- a/Main/src/Game.cpp
++++ b/Main/src/Game.cpp
+@@ -3,6 +3,7 @@
+ #include "Application.hpp"
+ 
+ #include <array>
++#include <cstdio>
+ #include <random>
+ #include <unordered_set>
+ #include <Beatmap/BeatmapPlayback.hpp>
+@@ -78,6 +79,7 @@ private:
+ 	// If you who are reading this comment have a lot of free time, feel free to refactor Game_Impl. :)
+ 	bool m_isPracticeSetup = false;
+ 	bool m_isPracticeMode = false;
++	bool m_directPractice = false;
+ 	bool m_isPracticeSetupNavEnabled = false;
+ 	std::unique_ptr<PracticeModeSettingsDialog> m_practiceSetupDialog = nullptr;
+ 	bool m_playOnDialogClose = false; // Whether to unpause on dialog closing
+@@ -294,6 +296,26 @@ public:
+ 				
+ 		m_endTime = m_beatmap->GetLastObjectTime();
+ 
++		const auto& args = g_application->GetAppCommandLine();
++		if (!m_chartIndex && args.size() >= 3 && args[2].find("-practice-measures=") == 0)
++		{
++			int first = 0, last = 0;
++			char extra;
++			const auto& bars = m_beatmap->GetKshBoundaries();
++			if (std::sscanf(args[2].c_str(), "-practice-measures=%4d:%4d%c", &first, &last, &extra) != 2 ||
++				first < 1 || last < first || static_cast<size_t>(last) >= bars.size() ||
++				bars[first - 1] >= bars[last] || bars[first - 1] > m_endTime)
++			{
++				Logf("Invalid KSH practice range %d-%d, %d boundaries, end %d", Logger::Severity::Error, first, last, (int)bars.size(), m_endTime);
++				return false;
++			}
++			m_directPractice = m_isPracticeMode = true;
++			m_playOptions.range = m_practiceSetupRange = {bars[first - 1], bars[last]};
++			m_playOptions.loopOnFail = m_playOptions.loopOnSuccess = true;
++			Logf("Practice measures %d-%d [%d, %d) ms", Logger::Severity::Normal,
++				first, last, bars[first - 1], bars[last]);
++		}
++
+ 		if (IsMultiplayerGame())
+ 			m_hitWindow = HitWindow::NORMAL;
+ 		else if (IsChallenge())
+@@ -437,7 +459,7 @@ public:
+ 		m_songOffset = 0;
+ 
+ 		// Compute chart offset
+-		if (g_gameConfig.GetBool(GameConfigKeys::AutoComputeSongOffset) && m_scoreReplays.empty() && m_chartIndex->custom_offset == 0) {
++		if (m_chartIndex && g_gameConfig.GetBool(GameConfigKeys::AutoComputeSongOffset) && m_scoreReplays.empty() && m_chartIndex->custom_offset == 0) {
+ 			if (OffsetComputer(m_audioPlayback).Compute(m_songOffset) && m_chartIndex)
+ 			{
+ 				Logf("Setting the chart offset of '%s' to %d (previously %d)", Logger::Severity::Info, m_chartIndex->title, m_songOffset, m_chartIndex->custom_offset);
+@@ -1588,7 +1610,7 @@ public:
+ 		g_transition->OnLoadingComplete.RemoveAll(this);
+ 		g_transition->OnLoadingComplete.Add(this, &Game_Impl::OnScoreScreenLoaded);
+ 
+-		if ((m_manualExit && g_gameConfig.GetBool(GameConfigKeys::SkipScore)
++		if (m_directPractice || (m_manualExit && g_gameConfig.GetBool(GameConfigKeys::SkipScore)
+ 			&& m_multiplayer == nullptr && m_challengeManager == nullptr)
+ 			|| (m_manualExit && m_demo))
+ 		{
+@@ -1678,6 +1700,8 @@ public:
+ 	void m_OnEndRun(bool success)
+ 	{
+ 		++m_loopCount;
++		if (m_directPractice && m_loopCount <= 2)
++			Logf("Practice loop restarting at %d ms", Logger::Severity::Normal, m_lastMapTime);
+ 		if (success)
+ 		{
+ 			++m_loopSuccess;
+@@ -2571,7 +2595,7 @@ public:
+ 	{
+ 		if (IsSuccessfullyInitialized())
+ 		{
+-			if (m_isPracticeMode && !m_isPracticeSetup)
++			if (m_isPracticeMode && !m_directPractice && !m_isPracticeSetup)
+ 			{
+ 				RevertToPracticeSetup();
+ 				return;

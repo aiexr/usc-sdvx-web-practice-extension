@@ -1,0 +1,6 @@
+.inspection/
+__pycache__/
+build/
+.DS_Store
+node_modules/
+config.json
