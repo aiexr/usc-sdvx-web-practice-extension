@@ -54,7 +54,7 @@ Both endpoints are included. Click the same measure twice to repeat a single bar
 
 - **Could not find chart in USC.** Check that the selected songs folder contains the extracted `.ksh` file and its audio. Check the title, artist, difficulty and integer level against the website. Matching normalizes case, spacing and Unicode width. Ambiguous matches are rejected unless a unique difficulty filename resolves them.
 - **USC helper unavailable. Run the local installer.** Run `USC-Practice.exe` again from the extracted folder under the same Windows account as the browser. Check that the extension ID on the browser's extensions page is `mjmbiagmmmocnfhcilcmeecpibejldgb`.
-- **Controller not responding.** Connect the device before launch. In your regular USC window, open **Settings → Input**, verify **Controller to use**, **Button input mode** and the **Start** binding, then exit USC to save. Select **Keyboard** for devices that send keystrokes.
+- **Controller not responding.** Connect the device before launch. Keep USC in the foreground while playing, since background windows can miss controller input. In your regular USC window, open **Settings → Input**, verify **Controller to use**, **Button input mode** and the **Start** binding, then exit USC to save. Select **Keyboard** for devices that send keystrokes.
 - **The loop starts in the wrong place.** Check the two measure numbers and try typing them manually. The web chart and local KSH must use the same bar numbering. Alternate skins, viewer modifiers and per-chart database offsets are not carried into practice.
 
 ## Update, move or uninstall

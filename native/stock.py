@@ -102,7 +102,8 @@ render = function(dt)
         report("setup")
     elseif active and start and not startHeld and
             game.GetButton(game.BUTTON_FXL) and game.GetButton(game.BUTTON_FXR) then
-        io.open("practice.menu", "w"):close()
+        local request = io.open("practice.menu", "w")
+        if request then request:close() end
     end
     playing, startHeld = active, start
 end
@@ -336,7 +337,12 @@ def serve_game(game, session, stop):
                 pass  # The owner cleans up its child in run().
             return
         if menu.exists():
-            menu.unlink()
+            try:
+                menu.unlink()
+            except PermissionError:
+                # The game may still be closing the request file on Windows.
+                time.sleep(0.05)
+                continue
             send_key(game, "back")
         time.sleep(0.05)
 

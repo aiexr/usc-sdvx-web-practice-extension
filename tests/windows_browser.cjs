@@ -89,18 +89,37 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
     console.log("Confirmed foreground USC process",foreground);
     const files=()=>fs.readdirSync(os.tmpdir()).filter(d=>d.startsWith("usc-practice-"))
       .map(d=>path.join(os.tmpdir(),d,"practice.events")).filter(p=>fs.existsSync(p));
-    const [events]=files();
+    let [events]=files();
     assert.ok(events,"Practice session should survive the browser reply");
     for(let i=0;i<80 && !fs.readFileSync(events,"utf8").includes("loop 2");i++) await pause(500);
     const trace=fs.readFileSync(events,"utf8");
     console.log(trace);
     assert.match(trace,/menu 2600 4600 true 7 Start practice/);
     assert.match(trace,/loop 2/);
+    if (channel === "msedge") {
+      // Start a second loop while the first window is still running.
+      const previous=events;
+      await panel.locator("main input").last().fill("5");
+      assert.equal(await play(),"USC launched for measures 3–5.");
+      assert.equal(fs.existsSync(previous),false);
+      assert.equal(files().length,1);
+      [events]=files();
+      assert.match(fs.readFileSync(events,"utf8"),/menu 2600 5600 true 7 Start practice/);
+      console.log("Previous practice closed and replacement started");
+    }
     const exit=execFileSync("pwsh",["-NoProfile","-Command",
       "$exe=(Resolve-Path game/usc-game.exe).Path; Get-Process usc-game | Where-Object Path -eq $exe | ForEach-Object { $_.CloseMainWindow() }"]);
     console.log("Close test game:",exit.toString());
     for(let i=0;i<40 && fs.existsSync(events);i++) await pause(250);
     assert.equal(fs.existsSync(events),false,"Session must be removed after USC exits");
+    if (channel === "msedge") {
+      // No controller is connected on the runner. Verify the shipped plugin
+      // reports this instead of leaving the player in an autoplay preview.
+      const cfg=path.resolve("game/Main.cfg");
+      fs.writeFileSync(cfg,"ConfigVersion = 2\r\nButtonInputDevice = Controller\r\n",{flag:"wx"});
+      try { assert.match(await play(),/^USC did not open your controller/); }
+      finally { fs.unlinkSync(cfg); }
+    }
     fs.rmSync(song,{recursive:true});
   } finally {
     await context.close();
