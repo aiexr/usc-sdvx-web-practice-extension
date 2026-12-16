@@ -10,6 +10,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
 (async () => {
   assert.equal(process.env.GITHUB_ACTIONS,"true");
   assert.equal(process.platform,"win32");
+  const channel = process.argv[2] || "chromium";
+  const song = channel === "msedge" ? "My Songs/Edge" : "My Songs/Chromium";
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(),"browser-test-"));
   const ext = path.join(tmp,"extension");
   fs.cpSync("dist/extension",ext,{recursive:true});
@@ -18,11 +20,14 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
   manifest.host_permissions = ["https://sdvx.dev/*"];
   fs.writeFileSync(path.join(ext,"manifest.json"), JSON.stringify(manifest));
   const context = await chromium.launchPersistentContext(path.join(tmp,"profile"),{
-    channel:"chromium", headless:true,
+    channel, headless:true,
     args:["--disable-extensions-except="+ext,"--load-extension="+ext]
   });
   try {
-    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const isOurs = w => w.url().includes("mjmbiagmmmocnfhcilcmeecpibejldgb/worker.js");
+    const worker = context.serviceWorkers().find(isOurs) ||
+      await context.waitForEvent("serviceworker",{predicate:isOurs, timeout:15000});
+    console.log("Loaded USC Practice Loop",channel,worker.url());
     const page = context.pages()[0];
     await page.route("https://sdvx.dev/**", route => route.fulfill({contentType:"text/html; charset=utf-8",
       body:'<h1>Star☆Beat</h1><span>PandaBoY feat.ななひら</span>'+
@@ -56,8 +61,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
       return status.innerText();
     }
     assert.equal(await play(),"Could not find chart in USC.");
-    execFileSync("python",["tests/fixture.py","My Songs/Star"]);
-    assert.ok(fs.existsSync(path.join(config.songs,"Star","test.ksh")));
+    execFileSync("python",["tests/fixture.py",song]);
+    assert.ok(fs.existsSync(path.resolve(song,"test.ksh")));
     assert.match(await play(),/USC launched for measures 3–4/);
     const files=()=>fs.readdirSync(os.tmpdir()).filter(d=>d.startsWith("usc-practice-"))
       .map(d=>path.join(os.tmpdir(),d,"practice.events")).filter(p=>fs.existsSync(p));
@@ -73,6 +78,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
     console.log("Close test game:",exit.toString());
     for(let i=0;i<40 && fs.existsSync(events);i++) await pause(250);
     assert.equal(fs.existsSync(events),false,"Session must be removed after USC exits");
+    fs.rmSync(song,{recursive:true});
   } finally {
     await context.close();
   }
