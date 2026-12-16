@@ -33,15 +33,23 @@ def main():
 
     options = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
                "-DUSC_GNU_WERROR=Off"]
+    cmake = ["cmake"]
+    output = BUILD / "out"
     if sys.platform == "darwin":
         prefix = subprocess.check_output(["brew", "--prefix"]).decode().strip()
+        # An Intel Python under Rosetta otherwise starts CMake in x86 mode
+        # even when the libraries come from the Apple Silicon Homebrew prefix.
+        if prefix == "/opt/homebrew":
+            cmake = ["/usr/bin/arch", "-arm64", "cmake"]
+            options.append("-DCMAKE_OSX_ARCHITECTURES=arm64")
+            output = BUILD / "out-arm64"
         options.append("-DCMAKE_PREFIX_PATH=" + ";".join(
             f"{prefix}/opt/{lib}" for lib in ("libarchive", "libiconv", "jpeg-turbo")))
     if os.name == "nt":
         root = Path(os.environ["VCPKG_ROOT"])
         options += ["-A", "x64", "-DCMAKE_TOOLCHAIN_FILE=" + str(root / "scripts/buildsystems/vcpkg.cmake")]
-    run("cmake", "-B", BUILD / "out", *options)
-    run("cmake", "--build", BUILD / "out", "--target", "usc-game", "--config", "Release", "--parallel", "6")
+    run(*cmake, "-B", output, *options)
+    run(*cmake, "--build", output, "--target", "usc-game", "--config", "Release", "--parallel", "6")
     print("USC runtime:", SOURCE / "bin")
 
 
