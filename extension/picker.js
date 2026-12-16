@@ -16,8 +16,11 @@
       button:hover {background:#292c46}
       #close {margin-left:auto;font-size:19px;line-height:1;color:#bac1d9}
       #song {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#bbc1dd;margin:6px 0 14px}
-      label {flex:1;color:#aab2cf;font-size:11px;letter-spacing:1.2px;font-weight:650}
-      input {box-sizing:border-box;width:100%;display:block;font:600 22px ui-monospace,monospace;
+      main label {flex:1;color:#aab2cf;font-size:11px;letter-spacing:1.2px;font-weight:650}
+      #focusRow {align-items:center;gap:8px;margin:0 0 12px;font-size:13px;cursor:pointer}
+      #focusRow:not([hidden]) {display:flex}
+      #focus {width:16px;height:16px;margin:0;accent-color:#6de2eb}
+      main input {box-sizing:border-box;width:100%;display:block;font:600 22px ui-monospace,monospace;
         padding:8px;margin-top:5px;background:#070919;border:1px solid #353959;cursor:text}
       input:focus {outline:1px solid #63e2ef}
       #clear {margin-top:18px;color:#c8d1f1;font-size:20px}
@@ -36,10 +39,19 @@
         <button id="clear" aria-label="Reset range" title="Reset range">↺</button>
       </main>
       <p role="status" aria-live="polite"></p>
+      <label id="focusRow" hidden><input type="checkbox" id="focus">Focus USC after launch</label>
       <button id="play" disabled>▶ &nbsp; Play in USC</button>
     </section>`;
   document.body.append(host);
-  const [start, end] = root.querySelectorAll("input");
+  const [start, end] = root.querySelectorAll("main input");
+  const focus = root.querySelector("#focus");
+  if ((navigator.userAgentData?.platform || navigator.platform).startsWith("Win")) {
+    chrome.storage.local.get({focusUSC:false}).then(({focusUSC}) => {
+      focus.checked = focusUSC === true;
+      root.querySelector("#focusRow").hidden = false;
+    });
+    focus.onchange = () => chrome.storage.local.set({focusUSC:focus.checked});
+  }
   const status = root.querySelector("p");
   const play = root.querySelector("#play");
   const events = new AbortController();
@@ -162,18 +174,21 @@
   }, options);
   play.onclick = async e => {
     if (!e.isTrusted || busy || play.disabled || !current()) return;
-    const request = {action:"play", ...info, start:start.valueAsNumber, end:end.valueAsNumber};
-    busy = play.disabled = true;
+    const request = {action:"play", ...info, start:start.valueAsNumber, end:end.valueAsNumber, focus:focus.checked};
+    busy = play.disabled = focus.disabled = true;
     show("Looking in your USC library…");
     const progress = setTimeout(() => show("Preparing the practice loop in USC…"), 2000);
     const response = await chrome.runtime.sendMessage(request).catch(() => null);
     clearTimeout(progress);
-    busy = false;
+    busy = focus.disabled = false;
     update();
     if (current() && info.song === request.song && info.difficulty === request.difficulty) {
-      if (response?.manual) show(response.manual);
-      else if (response?.ok) show("USC launched for measures " + request.start + "–" + request.end + ".");
-      else show(response?.error || "Reload this page and try again.", true);
+      if (response?.manual || response?.ok) {
+        const message = response.manual || "USC launched for measures " + request.start + "–" + request.end + ".";
+        const hint = !request.focus || response.focused ? "" : response.focused === false
+          ? " Press Alt+Tab to switch to USC." : " Update the Windows helper to enable focus.";
+        show(message + hint);
+      } else show(response?.error || "Reload this page and try again.", true);
     }
   };
   sync();

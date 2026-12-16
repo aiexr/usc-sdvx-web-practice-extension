@@ -60,7 +60,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     await worker.evaluate(async () => activate((await chrome.tabs.query({active:true}))[0]));
     const panel = page.locator('section[aria-label="USC practice loop"]');
     const status = panel.locator("[role=status]");
-    const values = () => panel.locator("input").evaluateAll(inputs=>inputs.map(i=>i.value));
+    const values = () => panel.locator("main input").evaluateAll(inputs=>inputs.map(i=>i.value));
     const click = async(x,y) => {
       const coords = await img.evaluate((i,[x,y])=>{
         const box=i.getBoundingClientRect();
@@ -69,6 +69,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
       await page.mouse.click(...coords);
     };
     await panel.waitFor({timeout:5000});
+    assert.equal(await panel.getByRole("checkbox").count(),0);
     console.log(await panel.innerText());
     const count = () => worker.evaluate(async () => {
       const [result] = await chrome.scripting.executeScript({

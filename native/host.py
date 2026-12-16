@@ -18,6 +18,7 @@ DIFFICULTIES = {
 
 def valid(msg):
     return (isinstance(msg, dict) and msg.get("action") == "play"
+            and isinstance(msg.get("focus", False), bool)
             and all(type(msg.get(k)) is int for k in ("start", "end", "level"))
             and 1 <= msg["start"] <= msg["end"] <= 9999 and 1 <= msg["level"] <= 99
             and all(isinstance(msg.get(k), str) and 0 < len(msg[k].strip()) <= 512
@@ -110,7 +111,7 @@ def play(msg, config, respond=None):
             sys.path.insert(0, str(Path(__file__).resolve().parent))
         import stock
         try:
-            return stock.run(executable, path, msg["start"], msg["end"], respond)
+            return stock.run(executable, path, msg["start"], msg["end"], respond, focus=msg.get("focus", False))
         except stock.PracticeError as error:
             return {"error": str(error)}
         except stock.sqlite3.Error:

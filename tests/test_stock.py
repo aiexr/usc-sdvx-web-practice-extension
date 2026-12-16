@@ -74,10 +74,45 @@ class StockTests(unittest.TestCase):
     @patch.object(stock, "save_range")
     @patch.object(stock, "send_key")
     @patch.object(stock, "wait_event")
-    def test_gamepad_keeps_start_binding(self, event, key, save):
+    @patch.object(stock, "focus_game")
+    def test_gamepad_keeps_start_binding(self, focus, event, key, save):
         event.side_effect = ["song", "menu 2600 4600 true 1 Set", "menu 2600 4600 true 8 Exit",
                              "menu 2600 4600 true 7 Start practice"]
         game = Mock()
         result = stock.navigate(game, self.root, self.chart, 2600, 4600, False)
+        focus.assert_not_called()
         self.assertIn("manual", result)
         self.assertNotIn(call(game, "start"), key.call_args_list)
+
+    @patch.object(stock, "save_range")
+    @patch.object(stock, "send_key")
+    @patch.object(stock, "wait_event")
+    @patch.object(stock, "focus_game")
+    def test_focus_before_start(self, focus, event, key, save):
+        for keyboard, granted in [(True, False), (False, True)]:
+            with self.subTest(keyboard=keyboard):
+                event.side_effect = ["song", "menu 2600 4600 true 1 Set", "menu 2600 4600 true 8 Exit",
+                                     "menu 2600 4600 true 7 Start practice", "playing"]
+                game = Mock()
+                focus.return_value = granted
+                result = stock.navigate(game, self.root, self.chart, 2600, 4600, keyboard, focus=True)
+                focus.assert_called_once_with(game)
+                self.assertEqual(result["focused"], granted)
+                self.assertIn("ok" if keyboard else "manual", result)
+                self.assertEqual(call(game, "start") in key.call_args_list, keyboard)
+                focus.reset_mock()
+
+    @patch.object(stock, "game_window")
+    @patch.object(stock.time, "sleep")
+    def test_focus_uses_only_the_game_window_and_respects_denial(self, sleep, window):
+        user = Mock()
+        window.return_value = user, 123
+        user.IsIconic.return_value = True
+        user.GetForegroundWindow.return_value = 456
+        self.assertFalse(stock.focus_game(Mock()))
+        user.ShowWindowAsync.assert_called_once_with(123, 9)
+        user.SetForegroundWindow.assert_called_once_with(123)
+        user.IsIconic.return_value = False
+        user.GetForegroundWindow.return_value = 123
+        self.assertTrue(stock.focus_game(Mock()))
+        user.SetForegroundWindow.assert_called_once_with(123)

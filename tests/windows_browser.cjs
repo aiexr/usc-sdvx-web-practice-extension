@@ -51,9 +51,17 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
     await worker.evaluate(async () => activate((await chrome.tabs.query({active:true}))[0]));
     const panel=page.locator('section[aria-label="USC practice loop"]');
     const status=panel.locator("[role=status]");
+    const focus=panel.getByRole("checkbox",{name:"Focus USC after launch"});
+    await focus.waitFor();
+    assert.equal(await focus.isChecked(),false);
+    await focus.check();
+    await panel.locator("#close").click();
+    await worker.evaluate(async () => activate((await chrome.tabs.query({active:true}))[0]));
+    await focus.waitFor();
+    assert.equal(await focus.isChecked(),true,"Remember the focus setting across picker sessions");
     await page.locator('img').click({position:{x:53,y:270}});
     await page.locator('img').click({position:{x:53,y:150}});
-    assert.deepEqual(await panel.locator("input").evaluateAll(inputs=>inputs.map(i=>i.value)),["3","4"]);
+    assert.deepEqual(await panel.locator("main input").evaluateAll(inputs=>inputs.map(i=>i.value)),["3","4"]);
     async function play() {
       await panel.locator("#play").click();
       await status.filter({hasNotText:/Looking in|Preparing the practice/}).waitFor({timeout:50000});
@@ -63,7 +71,22 @@ const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
     assert.equal(await play(),"Could not find chart in USC.");
     execFileSync("python",["tests/fixture.py",song]);
     assert.ok(fs.existsSync(path.resolve(song,"test.ksh")));
-    assert.match(await play(),/USC launched for measures 3–4/);
+    const message=await play();
+    assert.equal(message,"USC launched for measures 3–4.");
+    const foreground = execFileSync("python",["-c",[
+      "import ctypes,sys",
+      "from ctypes import wintypes as w",
+      "user=ctypes.windll.user32",
+      "user.GetForegroundWindow.restype=w.HWND",
+      "pid=w.DWORD()",
+      "user.GetWindowThreadProcessId(w.HWND(user.GetForegroundWindow()),ctypes.byref(pid))",
+      "print(pid.value)"
+    ].join(";")],{encoding:"utf8"}).trim();
+    const gamePid=execFileSync("pwsh",["-NoProfile","-Command",
+      "$exe=(Resolve-Path game/usc-game.exe).Path; (Get-Process usc-game | Where-Object Path -eq $exe).Id"],
+      {encoding:"utf8"}).trim();
+    assert.equal(foreground,gamePid,"USC owns the foreground window");
+    console.log("Confirmed foreground USC process",foreground);
     const files=()=>fs.readdirSync(os.tmpdir()).filter(d=>d.startsWith("usc-practice-"))
       .map(d=>path.join(os.tmpdir(),d,"practice.events")).filter(p=>fs.existsSync(p));
     const [events]=files();

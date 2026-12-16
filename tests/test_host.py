@@ -34,7 +34,7 @@ class HostTests(unittest.TestCase):
 
     @patch("native.host.subprocess.Popen")
     def test_invalid_and_out_of_bounds(self, spawn):
-        for change in [dict(start=True), dict(start=5), dict(end=12), dict(level="18"),
+        for change in [dict(focus="yes"), dict(focus=1), dict(start=True), dict(start=5), dict(end=12), dict(level="18"),
                        dict(song="a"), dict(title=" "), dict(end=";echo"), dict(difficulty="???")]:
             self.assertIn("error", host.play(dict(self.msg, **change), self.config))
         spawn.assert_not_called()

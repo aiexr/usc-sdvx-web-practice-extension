@@ -167,13 +167,12 @@ def save_range(session, staged, begin, end):
         connection.close()
 
 
-def send_key(game, name):
-    """Post only fixed menu shortcuts to our own USC SDL window. Never send global input."""
+def game_window(game):
+    """Identify only the visible SDL window owned by this practice session."""
     from ctypes import wintypes as w
     user = ctypes.WinDLL("user32", use_last_error=True)
     user.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
     user.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
-    user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
     user.IsWindowVisible.argtypes = [w.HWND]
     windows = []
 
@@ -191,12 +190,43 @@ def send_key(game, name):
     user.EnumWindows(visit, 0)
     if len(windows) != 1 or game.poll() is not None:
         raise PracticeError("Could not identify the USC window.")
+    return user, windows[0]
+
+
+def send_key(game, name):
+    """Post only fixed menu shortcuts to our own USC SDL window. Never send global input."""
+    from ctypes import wintypes as w
+    user, hwnd = game_window(game)
+    user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
     vk, scan = {"refresh": (0x74, 0x3f), "practice": (0xc0, 0x29),
                 "up": (0x26, 0x148), "start": (0x31, 0x02)}[name]
     for event, flags in ((0x100, 0), (0x101, 0xc0000000)):
-        if not user.PostMessageW(windows[0], event, vk, flags | (scan << 16) | 1):
+        if not user.PostMessageW(hwnd, event, vk, flags | (scan << 16) | 1):
             raise PracticeError("USC rejected menu input. Run USC and the browser as the same user.")
         time.sleep(0.05)
+
+
+def focus_game(game):
+    """Request foreground once. Windows may keep another application active."""
+    from ctypes import wintypes as w
+    try:
+        user, hwnd = game_window(game)
+        user.GetForegroundWindow.restype = w.HWND
+        user.IsIconic.argtypes = [w.HWND]
+        user.ShowWindowAsync.argtypes = [w.HWND, w.INT]
+        user.SetForegroundWindow.argtypes = [w.HWND]
+        if user.IsIconic(hwnd):
+            user.ShowWindowAsync(hwnd, 9)  # SW_RESTORE
+        if user.GetForegroundWindow() != hwnd:
+            user.SetForegroundWindow(hwnd)
+        # Activation and restoration can complete on the game's next message pump.
+        for _ in range(10):
+            if user.GetForegroundWindow() == hwnd and not user.IsIconic(hwnd):
+                return True
+            time.sleep(0.025)
+    except (OSError, PracticeError):
+        pass
+    return False
 
 
 def wait_event(game, session, prefix, timeout=12):
@@ -213,7 +243,7 @@ def wait_event(game, session, prefix, timeout=12):
     raise PracticeError("USC did not confirm " + prefix.strip() + ". Check the Default skin and game version.")
 
 
-def navigate(game, session, staged, begin, end, keyboard):
+def navigate(game, session, staged, begin, end, keyboard, *, focus=False):
     wait_event(game, session, "song", timeout=25)
     save_range(session, staged, begin, end)
     # F5 reloads the isolated database into USC's in-memory song wheel.
@@ -226,14 +256,15 @@ def navigate(game, session, staged, begin, end, keyboard):
     wait_event(game, session, prefix + "8 Exit", 3)
     send_key(game, "up")
     wait_event(game, session, prefix + "7 Start practice", 3)
+    result = {"focused": focus_game(game)} if focus else {}
     if not keyboard:
-        return {"manual": "Press Start on your controller to begin the selected loop."}
+        return {**result, "manual": "Press Start on your controller to begin the selected loop."}
     send_key(game, "start")
     wait_event(game, session, "playing")
-    return {"ok": True}
+    return {**result, "ok": True}
 
 
-def run(executable, chart, first, last, respond):
+def run(executable, chart, first, last, respond, *, focus=False):
     begin, end = boundaries(chart.read_bytes(), first, last)
     with tempfile.TemporaryDirectory(prefix="usc-practice-") as temp:
         session = Path(temp).resolve()
@@ -245,7 +276,7 @@ def run(executable, chart, first, last, respond):
                                 cwd=session, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            result = navigate(game, session, staged, begin, end, keyboard)
+            result = navigate(game, session, staged, begin, end, keyboard, focus=focus)
             respond(result)
             game.wait()
         finally:
