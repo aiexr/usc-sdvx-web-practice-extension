@@ -4,20 +4,40 @@ Pick a range on [sdvx.dev](https://sdvx.dev/song/1824) and practice it in your e
 
 ## Windows x64 setup
 
-1. Download **USC-Practice-Windows-x64** from the [latest successful Windows practice run](https://github.com/aiexr/usc-sdvx-web-practice-extension/actions/workflows/windows.yml). Extract the entire ZIP to a permanent folder. The helper includes its Python runtime.
-2. Run **USC-Practice.exe**. Pick your existing **usc-game.exe** and then the root of your KSH songs library. Use the same Windows user as your browser. The helper is unsigned. No administrator access is needed.
-3. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select the extracted **extension** folder. Pin **USC Practice Loop**.
-4. Keep the extracted folder in place. Run the helper again to change the USC or library location. Reload the extension after replacing its files.
+Use Chrome or Edge and an existing [USC v0.6.0 installation](https://github.com/Drewol/unnamed-sdvx-clone/releases/tag/v0.6.0) with the bundled Default skin. You'll need an extracted song library with `.ksh` files and their audio. The Windows package includes the browser extension and its helper. You don't need to rebuild USC, install Python or run as administrator.
 
-The Windows target is [USC v0.6.0](https://github.com/Drewol/unnamed-sdvx-clone/releases/tag/v0.6.0) with its bundled Default skin available. The game itself is not included. No rebuild is required.
+### 1. Download and extract the package
 
-## Practice
+1. Sign in to GitHub with access to this private repository. Open [Windows practice builds](https://github.com/aiexr/usc-sdvx-web-practice-extension/actions/workflows/windows.yml) and select the latest successful run on `main`.
+2. Under **Artifacts**, click **USC-Practice-Windows-x64** to download the ZIP.
+3. Choose **Extract All** and pick a permanent folder, such as `D:\USC-Practice`. Keep `USC-Practice.exe` and the `extension` folder together. The helper is unsigned.
 
-1. Open a song, choose a difficulty and wait for the chart preview.
-2. Click **USC Practice Loop** in the toolbar. Click the first and last measures on their labels or lanes. Drag to pan and use the viewer controls to zoom.
-3. Check **Start** and **End**, then click **Play in USC**. Both measures are included. Click the same measure twice for a single bar. The fields also accept typed numbers.
-4. Let the helper navigate the game window. With keyboard bindings, including controllers that emulate a keyboard, the loop starts automatically. If USC uses native controller input for buttons, press **Start** on the controller when prompted.
-5. Keep the browser open during practice. Close the practice game window before opening a different loop. Escape closes the browser picker.
+### 2. Connect your copy of USC
+
+Double-click **USC-Practice.exe** as the Windows user who runs your browser. The helper opens two dialogs in order.
+
+| Dialog | What to select | Example |
+| --- | --- | --- |
+| Choose your installed usc-game.exe | The game executable in your USC installation | `D:\USC\usc-game.exe` |
+| Choose the folder containing your KSH songs | The folder containing all your song packs | `D:\USC\songs` |
+
+When you see **Chrome and Edge are connected**, click **OK**. The helper saves those paths in `%USERPROFILE%\.usc-practice\config.json` and registers itself with both browsers for your Windows account. You can close setup. Your browser starts the helper automatically each time you click **Play in USC**.
+
+### 3. Load the extension
+
+1. Enter `chrome://extensions` in Chrome or `edge://extensions` in Edge.
+2. Enable **Developer mode** and click **Load unpacked**.
+3. Select the extracted folder containing `manifest.json`, for example `D:\USC-Practice\extension`.
+4. Find **USC Practice Loop** in the browser's Extensions menu and pin it to the toolbar. Repeat this section in each browser you use.
+
+## Try your first loop
+
+1. On [sdvx.dev](https://sdvx.dev/song/1824), open a song you have installed, select the matching difficulty and wait for the chart preview.
+2. Click **USC Practice Loop** in the toolbar. Click the label or lane for measure **03**, then **04**. Check that **Start** is **3** and **End** is **4**.
+3. Click **Play in USC** and let the helper navigate the game menus. Keyboard bindings and controllers that emulate a keyboard start automatically. If USC uses native controller input for buttons, press **Start** on the controller when prompted.
+4. Confirm that USC plays both measures and returns to measure 3 after measure 4. Keep the browser open during practice. Close the practice game window before starting a different loop.
+
+Both endpoints are included. Click the same measure twice to repeat a single bar, or type numbers into **Start** and **End**. Drag to pan, use the viewer controls to zoom and press **Escape** to close the picker.
 
 ## What the helper does
 
@@ -25,8 +45,20 @@ The Windows target is [USC v0.6.0](https://github.com/Drewol/unnamed-sdvx-clone/
 - The browser sends metadata and two measure numbers to the [Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) or [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/developer-guide/native-messaging) native messaging host. Only local setup chooses the executable and library paths. Registration is per user for extension ID `mjmbiagmmmocnfhcilcmeecpibejldgb`.
 - The helper computes the range from the local KSH offset, tempo events, meter and row counts. It launches USC with a temporary game directory containing a copy of the selected chart, adjacent media, Default skin, fonts, audio and relevant input and speed settings. The helper uses a temporary song index and practice settings. Your original scores and library database stay separate. The game can still write its normal log beside its executable.
 - Temporary skin callbacks report the song selection, displayed range and practice state. The helper posts a small fixed set of menu keys only to its own USC window. It checks both bounds and loop flags before starting. On normal game exit, the helper removes the temporary directory. Allow free space for the local copies.
-- **Could not find chart in USC.** Check the configured folder, title, artist, difficulty and integer level. Matching normalizes case, spacing and Unicode width. Ambiguous matches are rejected unless a unique difficulty filename resolves them. Only loose KSH libraries are supported. Use songs with media alongside the chart and matching web and local bar numbers. Alternate skins, viewer modifiers and per-chart database offsets are not carried into practice.
-- **Helper unavailable.** Run the extracted helper again and verify the extension ID above. To uninstall, remove the extension, remove the `dev.sdvx.usc_practice` registration under each browser's `NativeMessagingHosts` in the current user's registry, then remove `%USERPROFILE%\.usc-practice` and the extracted helper folder.
+
+## Troubleshooting
+
+- **Could not find chart in USC.** Check that the selected songs folder contains the extracted `.ksh` file and its audio. Check the title, artist, difficulty and integer level against the website. Matching normalizes case, spacing and Unicode width. Ambiguous matches are rejected unless a unique difficulty filename resolves them.
+- **USC helper unavailable. Run the local installer.** Run `USC-Practice.exe` again from the extracted folder under the same Windows account as the browser. Check that the extension ID on the browser's extensions page is `mjmbiagmmmocnfhcilcmeecpibejldgb`.
+- **The loop starts in the wrong place.** Check the two measure numbers and try typing them manually. The web chart and local KSH must use the same bar numbering. Alternate skins, viewer modifiers and per-chart database offsets are not carried into practice.
+
+## Update, move or uninstall
+
+- **Change your USC or songs folder.** Run `USC-Practice.exe` again and select both paths.
+- **Update or move the package.** Close the practice window, extract the new package or move the whole folder, then run the helper again. If the folder stayed in place, reload the extension on the browser's extensions page. If it moved, remove the old extension and repeat the **Load unpacked** step from the new location.
+- **Uninstall.** Remove the extension from each browser. In Registry Editor, delete only the `dev.sdvx.usc_practice` subkey under each of the following locations. Then remove `%USERPROFILE%\.usc-practice` and the extracted practice package folder.
+  - `HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts`
+  - `HKEY_CURRENT_USER\Software\Microsoft\Edge\NativeMessagingHosts`
 
 ## Development
 
