@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 
+from unittest.mock import patch
+
 from fixture import create
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -17,12 +19,11 @@ def smoke(exe, controller=False):
         chart = create(session / "source")
         begin, end = stock.boundaries(chart.read_bytes(), 3, 4)
         assert (begin, end) == (2600, 4600)
-        staged, keyboard = stock.prepare(exe.parent, session, chart)
+        cfg = stock.preferences(exe.parent)
         if controller:
-            stock.prepare_controller(session, {"Controller_BTS":"9"})
-            with (session / "Main.cfg").open("a") as f:
-                f.write('ButtonInputDevice = Controller\nController_BTS = 9\nUseLightPlugins = True\nLightPlugin = "PracticeStart"\n')
-            keyboard = False
+            cfg.update(ButtonInputDevice="Controller", Controller_BTS="9")
+        with patch.object(stock, "preferences", return_value=cfg):
+            staged, keyboard = stock.prepare(exe.parent, session, chart)
         game = subprocess.Popen([str(exe), "-notitle", "-gamedir=" + str(session)], cwd=session)
         try:
             try:

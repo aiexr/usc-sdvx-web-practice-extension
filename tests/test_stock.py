@@ -49,6 +49,7 @@ class StockTests(unittest.TestCase):
         with patch.object(stock, "__file__", str(runtime / "stock.py")):
             staged, keyboard = stock.prepare(runtime, session, self.chart)
         self.assertFalse(keyboard)
+        self.assertNotIn(b"\r", (session / "Main.cfg").read_bytes())
         self.assertEqual(list(session.rglob("*.ksh")), [staged])
         self.assertTrue((staged.parent / "silence.wav").exists())
         self.assertIn("Key_BT0 = 19", (session / "Main.cfg").read_text())

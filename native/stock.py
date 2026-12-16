@@ -164,7 +164,9 @@ def prepare(runtime, session, chart):
     keyboard = cfg.get("ButtonInputDevice", "Keyboard") == "Keyboard"
     if not keyboard:
         prepare_controller(session, cfg)
-    (session / "Main.cfg").write_text("".join(f"{k} = {v}\n" for k,v in cfg.items()), encoding="utf8")
+    # USC splits config on LF and only trims spaces. A CR changes enum names,
+    # boolean values and the exact length of Controller_DeviceID on Windows.
+    (session / "Main.cfg").write_bytes("".join(f"{k} = {v}\n" for k,v in cfg.items()).encode("utf8"))
     folder = session / "songs" / "selected"
     folder.mkdir(parents=True)
     # USC v0.6.0's Windows KSH reader expects CRLF. Only normalize the temporary copy.
