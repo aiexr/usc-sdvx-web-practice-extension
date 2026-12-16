@@ -34,8 +34,11 @@ jobs:
           if ((Get-FileHash sdk.zip).Hash -ne '8DCB7FB74E7B228537E38FAA8D1D16D767C08188A5E696D2CD2255775A0A9D8F') { throw 'Wrong SDL SDK' }
           Expand-Archive sdk.zip -DestinationPath sdk
           $headers = (Get-Item sdk/SDL2-2.30.4/include/SDL_events.h -ErrorAction Stop).DirectoryName
-          gcc --version
-          gcc -Wall -Werror -O2 -shared -I "$headers" native/practice_start.c game/SDL2.dll -o native/PracticeStart.dll
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          cl.exe /nologo /LD /O2 /MT /W3 /I "$headers" native/practice_start.c sdk/SDL2-2.30.4/lib/x64/SDL2.lib /link /OUT:native/PracticeStart.dll
+          if ($LASTEXITCODE) { throw 'Controller plugin build failed' }
+          dumpbin.exe /dependents /exports native/PracticeStart.dll
       - name: Exercise the stock game menu and verify two restarts
         env:
           GALLIUM_DRIVER: llvmpipe

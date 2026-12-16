@@ -7,7 +7,10 @@
 
 #define EXPORT __declspec(dllexport)
 EXPORT char *GetName(void) { return "PracticeStart"; }
-EXPORT int Init(void (*logMessage)(char *)) { return 0; }
+EXPORT int Init(void (*logMessage)(char *)) {
+    logMessage("PracticeStart ready");
+    return 0;
+}
 EXPORT int Close(void) { return 0; }
 EXPORT void SetButtons(Uint32 buttons) {}
 EXPORT void SetLights(Uint8 left, Uint32 pos, Uint8 r, Uint8 g, Uint8 b) {}

@@ -67,7 +67,7 @@ Both endpoints are included. Click the same measure twice to repeat a single bar
 
 ## Development
 
-For controller support from source, first build `native/PracticeStart.dll` with the MinGW command and SDL2 headers in the [Windows workflow](.github/workflows/windows.yml). For source-based Windows setup with Python 3.9+, run `py -3 native/install.py --usc "D:\USC\usc-game.exe" --songs "D:\USC\songs"` and load the repository's extension folder. The packaged Windows download uses an executable host and is recommended for end users.
+For controller support from source, first build `native/PracticeStart.dll` with the MSVC command and SDL2 headers in the [Windows workflow](.github/workflows/windows.yml). For source-based Windows setup with Python 3.9+, run `py -3 native/install.py --usc "D:\USC\usc-game.exe" --songs "D:\USC\songs"` and load the repository's extension folder. The packaged Windows download uses an executable host and is recommended for end users.
 
 On macOS, use the separate [patched USC build](usc/practice.patch) with direct loop arguments. The [pinned upstream revision](https://github.com/Drewol/unnamed-sdvx-clone/tree/6c3a33f9c66460f13934df034dca7ae3f9a130f9) and its [license](usc/LICENSE.md) apply to that build.
 
