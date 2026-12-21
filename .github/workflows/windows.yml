@@ -53,7 +53,7 @@ jobs:
           Copy-Item -Recurse extension dist/extension
           Copy-Item native/Uninstall.cmd dist/
           Copy-Item -Recurse docs dist/docs
-          Copy-Item README.md dist/
+          Copy-Item README.md, LICENSE dist/
           Copy-Item sdk/SDL2-2.30.4/COPYING.txt dist/SDL2-LICENSE.txt
           Copy-Item "$env:pythonLocation/LICENSE.txt" dist/PYTHON-LICENSE.txt
           if (Test-Path "$env:pythonLocation/tcl/tcl8.6/license.terms") { Copy-Item "$env:pythonLocation/tcl/tcl8.6/license.terms" dist/TCL-LICENSE.txt }

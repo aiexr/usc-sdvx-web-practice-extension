@@ -24,4 +24,4 @@ Click the same measure twice to loop just that measure. To reopen practice setti
 
 Close the practice window, remove **USC Practice Loop** from your browser and run `Uninstall.cmd`. You can then delete the extracted folder.
 
-[Troubleshooting](docs/reference.md#troubleshooting) · [Updating](docs/reference.md#updating) · [Development](docs/reference.md#development)
+[Troubleshooting](docs/reference.md#troubleshooting) · [Updating](docs/reference.md#updating) · [Development](docs/reference.md#development) · [MIT License](LICENSE)
