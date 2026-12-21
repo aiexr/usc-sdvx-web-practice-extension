@@ -1,6 +1,7 @@
 """Install a per-user, extension-specific native messaging host."""
 import argparse
 import base64
+import errno
 import hashlib
 import json
 import os
@@ -16,6 +17,11 @@ SOURCE = Path(sys.executable if FROZEN else __file__).resolve().parent
 
 
 ROOT = SOURCE if FROZEN else SOURCE.parent
+WINDOWS_PRODUCTS = {"chrome": r"Google\Chrome", "edge": r"Microsoft\Edge", "chromium": "Chromium"}
+
+
+def windows_key(browser):
+    return rf"Software\{WINDOWS_PRODUCTS[browser]}\NativeMessagingHosts\{NAME}"
 
 
 def extension_id():
@@ -74,12 +80,37 @@ def install(usc, songs, browsers):
         path.write_text(entry, encoding="utf8")
         if os.name == "nt":
             import winreg
-            product = {"chrome": r"Google\Chrome", "edge": r"Microsoft\Edge", "chromium": "Chromium"}[browser]
-            key = "Software\\" + product + "\\NativeMessagingHosts\\" + NAME
-            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key) as registry:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, windows_key(browser)) as registry:
                 winreg.SetValueEx(registry, "", 0, winreg.REG_SZ, str(path))
         print(browser, path)
     print("Load unpacked:", ROOT / "extension", "\nExtension ID:", extension_id())
+
+
+def windows_uninstall():
+    import winreg
+    folder = Path.home() / ".usc-practice"
+    manifest = folder / (NAME + ".json")
+    # Windows won't let us remove this file while a practice session holds it.
+    (folder / "practice.lock").unlink(missing_ok=True)
+    for browser in WINDOWS_PRODUCTS:
+        key = windows_key(browser)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as registry:
+                registered, _ = winreg.QueryValueEx(registry, "")
+            if Path(registered) == manifest:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key)
+        except FileNotFoundError:
+            pass
+
+    # Never follow the paths in config.json or recursively delete the folder.
+    for name in (manifest.name, "config.json", "replace.request", "launch.cmd",
+                 "host.py", "stock.py", "PracticeStart.dll"):
+        (folder / name).unlink(missing_ok=True)
+    try:
+        folder.rmdir()
+    except OSError as error:
+        if error.errno not in (errno.ENOENT, errno.ENOTEMPTY):
+            raise
 
 
 def windows_setup():
@@ -107,6 +138,12 @@ def windows_setup():
 
 
 def cli():
+    if os.name == "nt" and sys.argv[1:] == ["--uninstall"]:
+        try:
+            windows_uninstall()
+        except OSError as error:
+            raise SystemExit(f"Could not uninstall USC Practice Loop. Close practice and try again.\n{error}")
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--usc", required=True, type=Path)
     parser.add_argument("--songs", required=True, type=Path)

@@ -6,6 +6,8 @@ jobs:
   windows:
     runs-on: windows-2022
     timeout-minutes: 12
+    outputs:
+      package: ${{ steps.package.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -49,6 +51,8 @@ jobs:
           python -m pip install pyinstaller==6.16.0
           python -m PyInstaller --clean --onefile --name USC-Practice --paths native --hidden-import stock --add-data "native/PracticeStart.dll:." native/install.py
           Copy-Item -Recurse extension dist/extension
+          Copy-Item native/Uninstall.cmd dist/
+          Copy-Item -Recurse docs dist/docs
           Copy-Item README.md dist/
           Copy-Item sdk/SDL2-2.30.4/COPYING.txt dist/SDL2-LICENSE.txt
           Copy-Item "$env:pythonLocation/LICENSE.txt" dist/PYTHON-LICENSE.txt
@@ -73,8 +77,44 @@ jobs:
         env:
           GALLIUM_DRIVER: llvmpipe
         run: node tests/windows_browser.cjs msedge
+      - name: Verify uninstall and repeat cleanup
+        shell: pwsh
+        run: |
+          Set-Content 'My Songs/keep.ksh' 'test'
+          cmd.exe /c 'echo Y|dist\Uninstall.cmd'
+          if ($LASTEXITCODE) { throw 'Uninstaller failed' }
+          foreach ($vendor in 'Google\Chrome','Microsoft\Edge') {
+            if (Test-Path "HKCU:\Software\$vendor\NativeMessagingHosts\dev.sdvx.usc_practice") { throw 'Helper still registered' }
+          }
+          if (Test-Path "$HOME/.usc-practice") { throw 'Helper settings still present' }
+          ./dist/USC-Practice.exe --uninstall
+          if ($LASTEXITCODE) { throw 'Repeat uninstall failed' }
+          if (!(Test-Path game/usc-game.exe) -or (Get-Content 'My Songs/keep.ksh') -ne 'test') { throw 'Game or songs removed' }
       - uses: actions/upload-artifact@v6
+        id: package
         with:
           name: USC-Practice-Windows-x64
           path: dist/
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the tested Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.windows.outputs.package }}
+        run: |
+          zip=USC-Practice-Windows-x64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$zip"
+          unzip -t "$zip"
+          version=$(unzip -p "$zip" extension/manifest.json | jq -er .version)
+          test "$GITHUB_REF_NAME" = "v$version"
+          gh release create "$GITHUB_REF_NAME" "$zip" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "USC Practice Loop $GITHUB_REF_NAME" \
+            --notes 'Download **USC-Practice-Windows-x64.zip** below and extract it. Run `USC-Practice.exe` to set up Chrome or Edge. To remove the helper, run `Uninstall.cmd`.'
